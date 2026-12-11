@@ -9,19 +9,20 @@ Abra o link do app no navegador do celular.
 - **Android (Chrome):** toque em ⋮ e depois em **Instalar app**.
 - **iPhone (Safari):** toque em Compartilhar e depois em **Adicionar à Tela de Início**.
 
-## Conectar aos dados da equipe
+## Entrar
 
-1. Peça ao administrador um **token** do GitHub com acesso ao repositório `prumo-dados`.
-2. No app, toque no ícone de nuvem (canto superior direito).
-3. Cole o token. Toque em **Salvar e sincronizar**.
+1. Abra o app. Toque no ícone de nuvem (canto superior direito).
+2. Escreva a **senha da equipe**. Toque em **Entrar**.
 
 O app guarda as alterações no aparelho. Quando há internet, ele envia as alterações para o GitHub e recebe as alterações dos colegas.
 
-## Criar um token (administrador)
+## Administrador: criar o acesso da equipe (uma vez)
 
-1. GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token.
-2. Repository access: **Only select repositories** → `prumo-dados`.
-3. Permissions → Repository permissions → **Contents: Read and write**.
-4. Escolha uma validade e copie o token.
+1. No GitHub, crie um token: Settings → Developer settings → Fine-grained tokens → Generate new token.
+   - Repository access: **Only select repositories** → `prumo-dados`.
+   - Permissions → Contents: **Read and write**.
+   - Escolha uma validade.
+2. No app, abra a nuvem → **Administrador**. Cole o token, escreva a senha da equipe e toque em **Gerar acesso.json**.
+3. No GitHub, abra o repositório `prumo`. Toque em Add file → Upload files. Envie o `acesso.json`. Confirme com Commit.
 
-Crie um token por pessoa. Para tirar o acesso de alguém, apague o token dela.
+O arquivo guarda o token cifrado. Só a senha abre o arquivo. Para mudar a senha ou o token, gere outro `acesso.json` e envie de novo.

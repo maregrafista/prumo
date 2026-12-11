@@ -2,7 +2,7 @@
 <title>Prumo Estoque Técnico</title>
 <meta name="claude:search" content="Aplicativo de estoque técnico organizado por local. Mostra o que há em cada case, mala e local (Atalaia, Navio, Lancha), permite mudar a case de local com um toque, classificar itens e manter uma lista de compras. Visual azul-marinho, em português do Brasil. Parecido com um controle de inventário de campo.">
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="theme-color" content="#0b1f4d"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Prumo"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><script>window.PRUMO_GIT=true;window.PRUMO_VER="14.0"</script>
+<meta name="theme-color" content="#0b1f4d"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Prumo"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><script>window.PRUMO_GIT=true;window.PRUMO_VER="14.1"</script>
 <style>
 /* Prumo · mesma família visual de TideConversor e Rios ZP-1: barra azul-marinho, títulos em serifa, quadros planos, botões retos */
 :root{
@@ -1147,16 +1147,35 @@ async function importBackup(file){
   toast('Importando '+list.length+' registros…');
   const ok=await commit(list); if(ok) toast('Backup importado: '+list.length+' registros.');
 }
+const Crypt={
+  async key(pw,salt,it){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:it,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])},
+  b2a:u=>btoa(String.fromCharCode(...u)), a2b:t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0)),
+  async enc(pw,obj){const it=600000,salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await this.key(pw,salt,it);
+    const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(obj))));
+    return JSON.stringify({v:1,kdf:'PBKDF2-SHA256',it,salt:this.b2a(salt),iv:this.b2a(iv),ct:this.b2a(ct)})},
+  async dec(pw,file){const f=typeof file==='string'?JSON.parse(file):file,key=await this.key(pw,this.a2b(f.salt),f.it);
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:this.a2b(f.iv)},key,this.a2b(f.ct))))}
+};
+async function teamUnlock(pw){
+  let r; try{r=await fetch('acesso.json?'+Date.now(),{cache:'no-store'})}catch(e){throw new Error('Sem internet. Conecte uma vez para entrar.')}
+  if(!r.ok) throw new Error('O administrador ainda não publicou o acesso da equipe.');
+  try{return await Crypt.dec(pw,await r.json())}catch(e){throw new Error('Senha incorreta.')}
+}
 function syncSheet(){
   const git=Store.mode==='git', ios=/iphone|ipad/i.test(navigator.userAgent);
   Layers.open('sheet',L=>{
     const render=()=>{
       L.panel.innerHTML=ph('Sincronização')+`<div class="pb">
       ${git?`<div class="st"><b>${esc(Git.statusText())}</b><small>${esc(Git.cfg.repo)}</small></div>
-      <label class="field"><span class="lbl">Token do GitHub</span><input class="inp" id="gTok" type="password" autocomplete="off" placeholder="${Git.cfg.token?'Salvo neste aparelho':'github_pat_…'}"></label>
-      <label class="field"><span class="lbl">Repositório de dados</span><input class="inp" id="gRepo" value="${esc(Git.cfg.repo)}" autocomplete="off" autocapitalize="off"></label>
-      <div class="two"><button type="button" class="btn pri" data-do="save">Salvar e sincronizar</button><button type="button" class="btn" data-do="now" ${Git.cfg.token?'':'disabled'}>Sincronizar agora</button></div>
-      ${Git.cfg.token?`<button type="button" class="btn" data-do="off" style="color:var(--bad)">Desconectar</button>`:''}`
+      ${Git.cfg.token?`<div class="two"><button type="button" class="btn pri" data-do="now">Sincronizar agora</button><button type="button" class="btn" data-do="off" style="color:var(--bad)">Sair</button></div>`
+        :`<label class="field"><span class="lbl">Senha da equipe</span><input class="inp" id="gPw" type="password" autocomplete="current-password" autocapitalize="off"></label><button type="button" class="btn pri" data-do="unlock">Entrar</button>`}
+      <details class="more"><summary>Administrador</summary><div class="more-b">
+        <label class="field"><span class="lbl">Token do GitHub</span><input class="inp" id="gTok" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+        <label class="field"><span class="lbl">Repositório de dados</span><input class="inp" id="gRepo" value="${esc(Git.cfg.repo)}" autocomplete="off" autocapitalize="off"></label>
+        <label class="field"><span class="lbl">Senha da equipe</span><input class="inp" id="gPw2" type="password" autocomplete="new-password" autocapitalize="off"></label>
+        <button type="button" class="btn" data-do="gen">Gerar acesso.json</button>
+        <p style="margin:0;color:var(--ink-2)">Envie o arquivo para o repositório <b>prumo</b> no GitHub: Add file → Upload files.</p>
+      </div></details>`
       :`<div class="note">${ic('alert')}<div>Esta versão usa o banco do Claude. Para trabalhar offline, instale o app.</div></div>`}
       <div class="field"><span class="lbl">Backup</span><div class="two"><button type="button" class="btn" data-do="bk">${ic('download')}Baixar backup</button><label class="btn" style="cursor:pointer">Importar backup<input type="file" id="gFile" accept=".json,application/json" hidden></label></div></div>
       ${git&&Git.deferred?`<button type="button" class="btn pri" data-do="inst">Instalar o app</button>`:''}
@@ -1164,15 +1183,21 @@ function syncSheet(){
     };
     render(); L.refresh=()=>{if(!L.closed&&!L.panel.querySelector('input:focus'))render()};
     L.panel.addEventListener('change',e=>{if(e.target.id==='gFile'&&e.target.files[0]){importBackup(e.target.files[0]);L.close()}});
+    L.panel.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='gPw'){e.preventDefault();$('[data-do=unlock]',L.panel)?.click()}});
     L.panel.addEventListener('click',async e=>{
       const t=e.target.closest('[data-do]'); if(!t) return;
       const d=t.dataset.do;
       if(d==='close') return L.close();
       if(d==='bk') return exportBackup();
-      if(d==='save'){const tok=$('#gTok',L.panel).value.trim(),rp=$('#gRepo',L.panel).value.trim();
-        if(tok)Git.cfg.token=tok; if(!Git.cfg.token) return toast('Escreva o token.','bad');
+      if(d==='unlock'){const pw=$('#gPw',L.panel).value; if(!pw) return toast('Escreva a senha.','bad');
+        t.disabled=true; try{const a=await teamUnlock(pw); Git.cfg.token=a.token; Git.cfg.repo=a.repo||Git.cfg.repo; Git.cfg.branch=a.branch||'main'; Git.verified=false; Git.saveCfg(); toast('Conectado.'); render(); await Git.sync(true); render()}
+        catch(err){toast(err.message,'bad'); t.disabled=false} return}
+      if(d==='gen'){const tok=$('#gTok',L.panel).value.trim()||Git.cfg.token, rp=$('#gRepo',L.panel).value.trim(), pw=$('#gPw2',L.panel).value;
+        if(!tok) return toast('Escreva o token.','bad');
         if(!/^[\w.-]+\/[\w.-]+$/.test(rp)) return toast('Use o formato dono/repositório.','bad');
-        Git.cfg.repo=rp; Git.verified=false; Git.saveCfg(); render(); await Git.sync(true); render(); return}
+        if(pw.length<8) return toast('A senha precisa de 8 letras ou mais.','bad');
+        t.disabled=true; toast('Gerando…'); const txt=await Crypt.enc(pw,{repo:rp,branch:'main',token:tok});
+        Git.cfg.token=tok; Git.cfg.repo=rp; Git.verified=false; Git.saveCfg(); await saveFile('acesso.json',txt); render(); Git.sync(true); return}
       if(d==='now'){await Git.sync(true);render();return}
       if(d==='off'){Git.cfg.token='';Git.saveCfg();Git.verified=false;syncBadge();render();return}
       if(d==='inst'&&Git.deferred){Git.deferred.prompt();Git.deferred=null;render()}
@@ -1825,7 +1850,7 @@ const HOME={q:'',all:false,loc:'Atalaia',closed:new Set(),gopen:new Set(),sel:ne
 const selLeft=()=>{for(const id of [...HOME.sel]){const i=item(id);if(!i||!isLeft(i))HOME.sel.delete(id)}return [...HOME.sel]};
 const INVF={all:'Todos os itens',campo:'Em uso',man:'Em manutenção',falta:'Em falta',div:'Menos que a lista',exc:'Mais que a lista',nc:'Sem contagem',critnc:'Essenciais sem contagem',cal:'Verificação vencida ou próxima',calnone:'Essenciais sem prazo de calibração',min:'Abaixo do mínimo',crit:'Instrumentos essenciais',semq:'Sem nota de qualidade'};
 function invMatch(i,f){switch(f){case 'cal':{const s=calInfo(i).s;return s==='late'||s==='soon'}case 'calnone':return i.crit&&calInfo(i).s==='off';case 'min':return belowMin(i);case 'div':return cstate(i)==='falt';case 'exc':return cstate(i)==='exc';case 'nc':return cstate(i)==='nc';case 'critnc':return i.crit&&cstate(i)==='nc';case 'campo':return outQ(i)>0;case 'man':return manQ(i)>0;case 'falta':return i.qtd<=0;case 'crit':return i.crit;case 'semq':return !i.q;default:return true}}
-const emptyBase=()=>Store.mode==='git'&&!S.items.length?`<div class="card empty center">${ic('box')}<b>${Git.cfg.token?(Git.busy?'Carregando os dados.':'Sem dados neste aparelho.'):'Conecte ao GitHub.'}</b><button class="btn pri" data-act="syncsheet">${ic('swap')}Sincronização</button></div>`:`<div class="card empty center">${ic('box')}<b>${Store.ready?'O estoque está vazio.':'Carregando o estoque.'}</b>${Store.ready?`<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn pri" data-act="import">${ic('download')}Carregar a lista</button><button class="btn" data-act="newitem">${ic('plus')}Item novo</button></div>`:'<div class="skel" style="width:min(420px,80vw)"></div>'}</div>`;
+const emptyBase=()=>Store.mode==='git'&&!S.items.length?`<div class="card empty center">${ic('box')}<b>${Git.cfg.token?(Git.busy?'Carregando os dados.':'Sem dados neste aparelho.'):'Entre com a senha da equipe.'}</b><button class="btn pri" data-act="syncsheet">${ic('swap')}Sincronização</button></div>`:`<div class="card empty center">${ic('box')}<b>${Store.ready?'O estoque está vazio.':'Carregando o estoque.'}</b>${Store.ready?`<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn pri" data-act="import">${ic('download')}Carregar a lista</button><button class="btn" data-act="newitem">${ic('plus')}Item novo</button></div>`:'<div class="skel" style="width:min(420px,80vw)"></div>'}</div>`;
 
 /* ----- avisos ----- */
 function alerts(types,st){
